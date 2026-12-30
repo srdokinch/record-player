@@ -55,7 +55,7 @@
   <label class="field" id="outputBox" hidden>音を出す機器<select id="output"></select></label>
   <label class="slide" id="volumeRow">音量<input type="range" id="volume" min="0" max="1" step=".01" value=".7"></label>
   <label class="slide" id="noiseRow">ノイズ<input type="range" id="noise" min="0" max="1" step=".01" value=".35"></label>
-  <p id="noiseNote" hidden>iPhone のサイレントモード中は、ノイズは鳴りません（曲は鳴ります）。</p>
+  <p id="noiseNote" hidden>iPhone のサイレントモード中もノイズを鳴らすには、上の「音を出す機器」で「このページ」を選んでください。</p>
   <h3>Spotify</h3>
   <form id="connectForm">
     <p id="howto"><a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify の開発者ページ</a>でアプリを作り、Redirect URI に <code id="redirect"></code> を登録して、Client ID を貼ってください。</p>

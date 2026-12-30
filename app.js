@@ -4,7 +4,7 @@ import { RemotePlayer, output, setOutput, listDevices, isPhone } from './remote.
 import { palette } from './palette.js';
 import { drawRecord, svg, cover, STYLES, LABELS, OUTER, INNER } from './record.js';
 import { splitSides, sideName } from './sides.js';
-import { unlockNoise, setNoise, needle, mixWithApps } from './noise.js';
+import { unlockNoise, setNoise, needle, mixWithApps, playHere } from './noise.js';
 
 if (location.hostname === 'localhost') location.replace(location.href.replace('localhost', '127.0.0.1'));
 
@@ -428,7 +428,7 @@ $('auto').onchange = saveSettings;
 // ---- 音を出す機器 ----
 async function fillOutputs() {
   const now = output(), option = (value, text) => el('option', { value, textContent: text });
-  const base = [option('auto', isPhone ? 'このスマホの Spotify アプリ' : 'いま使っている Spotify アプリ'), ...(isPhone ? [] : [option('browser', 'このブラウザ')])];
+  const base = [option('auto', isPhone ? 'このスマホの Spotify アプリ' : 'いま使っている Spotify アプリ'), option('browser', isPhone ? 'このページ（消音中もノイズあり）' : 'このブラウザ')];
   let found = [];
   try { found = await listDevices(); } catch (e) { say(e.message); }
   const chosen = now.mode === 'device' ? found.find((d) => d.id === now.id) || found.find((d) => d.name === now.name) || now : null;
@@ -564,7 +564,8 @@ async function boot() {
   if (connected) {
     const remote = output().mode !== 'browser';
     player = remote ? new RemotePlayer() : new spotify.SpotifyPlayer(+$('volume').value); player.onError = say;
-    $('outputBox').hidden = false; $('volumeRow').hidden = $('classic').hidden = remote; // 音量は、音を出す機器の側で変える
+    $('outputBox').hidden = false; $('volumeRow').hidden = $('classic').hidden = remote || isPhone; // 音量は、音を出す機器の側で変える
+    if (!remote && isPhone) playHere();
     if (remote && isPhone) { noisy = mixWithApps(); $('noiseRow').hidden = !noisy; $('noiseNote').hidden = !navigator.audioSession; }
     $('disconnect').hidden = false; $('howto').hidden = true;
     $('connect').textContent = spotify.canRead('recent') && spotify.canRead('playlists') ? 'ログインし直す' : '許可を追加';

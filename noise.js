@@ -7,6 +7,11 @@ export function mixWithApps() {
   if (navigator.audioSession) { navigator.audioSession.type = 'ambient'; return true; }
   return !/iPhone|iPad|Macintosh.*Mobile/.test(navigator.userAgent);
 }
+// 曲もこのページから出すとき。iPhone のサイレントモードでも鳴る代わりに、ほかのアプリの音は止まる
+export function playHere() {
+  boost = 2.5;
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+}
 // 別のアプリから戻ると止められていることがあるので、鳴らし直す
 const wakeNoise = () => { if (ctx && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); };
 document.addEventListener('visibilitychange', wakeNoise);
