@@ -86,7 +86,8 @@ a.main{display:inline-grid;place-items:center;text-decoration:none}
 #wake .foot{flex-wrap:wrap;justify-content:flex-start}
 .field select{font:inherit;color:inherit}
 #eraNote{margin:2px 0 10px}
-#noiseNote,#eraNote{font-size:13px;color:#5f5e5a}
+#airNote{margin:-4px 0 12px}
+#noiseNote,#eraNote,#airNote{font-size:13px;color:#5f5e5a}
 #howto{margin-bottom:10px;color:#5f5e5a}
 code{user-select:all;overflow-wrap:anywhere}
 a{color:inherit;text-underline-offset:3px}

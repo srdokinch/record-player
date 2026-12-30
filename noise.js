@@ -35,7 +35,7 @@ export function unlockNoise() {
 }
 const apply = () => gain?.gain.setTargetAtTime(on ? level * boost : 0, ctx.currentTime, on ? 0.02 : 0.05);
 export const setNoise = (v) => { level = v; apply(); };
-export const setRoom = (v) => { room = { ...room, ...v }; if (on) start(); };
+export const setRoom = (v) => { const now = { ...room, ...v }, same = JSON.stringify(now) === JSON.stringify(room); room = now; if (on && !same) start(); };
 
 // spot: いま針がある場所を返す関数 → { uri, year, at, total }（秒）
 export const needle = (down, spot) => {

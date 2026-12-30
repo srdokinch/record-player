@@ -38,7 +38,7 @@ export class Groove {
 
   // 面の at 秒目から length 秒分を作る。total はその面の長さ
   render(length, { uri = '', year, at = 0, total = 1200, air = 'mild', care = 'usual' } = {}) {
-    const rate = this.#rate, n = Math.round(length * rate), era = eraOf(year), { t, h } = AIRS[air] || AIRS.mild, dirt = CARES[care] ?? 1;
+    const rate = this.#rate, n = Math.round(length * rate), era = eraOf(year), { t, h } = air.h ? air : AIRS[air] || AIRS.mild, dirt = CARES[care] ?? 1;
     if (uri !== this.#uri) { this.#uri = uri; this.#seed = hash(uri); }
     const inner = clamp(at / total, 0, 1), speed = 1 - 0.58 * inner; // 溝の速さ。外側を 1 とする
     const dry = clamp((45 - h) / 20, 0, 1), damp = clamp((h - 60) / 20, 0, 1), chill = clamp((18 - t) / 12, 0, 1), heat = clamp((t - 26) / 8, 0, 1);

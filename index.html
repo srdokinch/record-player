@@ -58,7 +58,8 @@
   <div id="roomBox">
     <p class="small" id="eraNote"></p>
     <label class="field">部屋の空気<select id="air">
-      <option value="auto">季節に合わせる</option><option value="winter">冬の乾いた部屋（19℃・30%）</option><option value="mild">春・秋（22℃・50%）</option><option value="rainy">梅雨のじめじめ（26℃・75%）</option><option value="hot">夏の暑い部屋（32℃・60%）</option><option value="cold">寒い部屋（8℃・45%）</option></select></label>
+      <option value="auto">季節に合わせる</option><option value="today">今日の天気（位置情報を使う）</option><option value="winter">冬の乾いた部屋（19℃・30%）</option><option value="mild">春・秋（22℃・50%）</option><option value="rainy">梅雨のじめじめ（26℃・75%）</option><option value="hot">夏の暑い部屋（32℃・60%）</option><option value="cold">寒い部屋（8℃・45%）</option></select></label>
+    <p id="airNote" hidden><span id="airText"></span> 場所は約10km単位に丸めて、天気サービス（<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>）に送ります。</p>
     <label class="field">盤の手入れ<select id="care"><option value="clean">きれいに拭いた</option><option value="usual" selected>ふつう</option><option value="dusty">ほこりっぽい</option></select></label>
   </div>
   <p id="noiseNote" hidden>iPhone のサイレントモード中もノイズを鳴らすには、上の「音を出す機器」で「このページ」を選んでください。</p>

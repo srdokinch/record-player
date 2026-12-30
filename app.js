@@ -6,6 +6,7 @@ import { drawRecord, svg, cover, STYLES, LABELS, OUTER, INNER } from './record.j
 import { splitSides, sideName } from './sides.js';
 import { unlockNoise, setNoise, needle, mixWithApps, playHere, setRoom } from './noise.js';
 import { eraOf, airNow } from './groove.js';
+import { todayAir, lastWeather } from './weather.js';
 
 if (location.hostname === 'localhost') location.replace(location.href.replace('localhost', '127.0.0.1'));
 
@@ -403,7 +404,7 @@ function restoreSettings() {
   if (['diagonal', 'row', 'stack'].includes(s.view)) view = s.view;
   if (['playlists', 'albums', 'recent'].includes(s.source)) source = s.source;
   for (const id of ['air', 'care']) if ([...$(id).options].some((o) => o.value === s[id])) $(id).value = s[id];
-  setNoise(+$('noise').value); setRoom({ air: $('air').value, care: $('care').value });
+  setNoise(+$('noise').value); setRoom({ care: $('care').value }); useAir();
 }
 async function restoreRecord() {
   const s = read(SESSION), mine = job;
@@ -432,7 +433,25 @@ function setView(v) {
 all('#views button').forEach((b) => { b.onclick = () => { setView(b.dataset.view); saveSettings(); }; });
 $('volume').oninput = () => { player.setVolume(+$('volume').value); saveSettings(); };
 $('noise').oninput = () => { setNoise(+$('noise').value); saveSettings(); };
-for (const id of ['air', 'care']) $(id).onchange = () => { setRoom({ [id]: $(id).value }); saveSettings(); };
+$('care').onchange = () => { setRoom({ care: $('care').value }); saveSettings(); };
+$('air').onchange = () => { saveSettings(); useAir(true); };
+// 「今日の天気」のあいだは、1時間ごとに取り直す
+let airJob = 0;
+async function useAir(ask) {
+  const mine = ++airJob, pick = $('air').value;
+  if (pick !== 'today') { setRoom({ air: pick }); return describeAir(); }
+  setRoom({ air: 'auto' }); describeAir('天気を調べています…');
+  try {
+    const { inside } = await todayAir(ask);
+    if (mine === airJob) { setRoom({ air: inside }); describeAir(); }
+  } catch (e) { if (mine === airJob) describeAir(e.message); }
+}
+setInterval(() => { if ($('air').value === 'today' && !document.hidden) useAir(); }, 3600_000);
+function describeAir(text) {
+  const w = $('air').value === 'today' && lastWeather();
+  $('airNote').hidden = $('air').value !== 'today';
+  $('airText').textContent = text || (w ? `外は${Math.round(w.outside.t)}℃・${Math.round(w.outside.h)}%。部屋の中は${w.inside.t}℃・${w.inside.h}%くらいとみて鳴らします。` : '');
+}
 function describeNoise() {
   const now = { winter: '冬', mild: '春・秋', rainy: '梅雨', hot: '夏' }[airNow()];
   $('air').options[0].textContent = `季節に合わせる（いまは${now}）`;
