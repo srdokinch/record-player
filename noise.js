@@ -7,13 +7,13 @@ let where = null, room = { air: 'auto', care: 'usual' }, sources = [], next = 0,
 
 // Spotify アプリの曲を止めずに重ねる。重ねる設定がない古い iPhone では、曲を優先して雑音を出さない
 export function mixWithApps() {
-  boost = 16; // スマホの小さなスピーカーでも、曲に埋もれないように
+  boost = 5; // スマホの小さなスピーカーでも、曲に埋もれないように
   if (navigator.audioSession) { navigator.audioSession.type = 'ambient'; return true; }
   return !/iPhone|iPad|Macintosh.*Mobile/.test(navigator.userAgent);
 }
 // 曲もこのページから出すとき。iPhone のサイレントモードでも鳴る代わりに、ほかのアプリの音は止まる
 export function playHere() {
-  boost = 16;
+  boost = 5;
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
 }
 // 別のアプリから戻ると止められていることがあるので、鳴らし直す
@@ -66,5 +66,5 @@ function drop() {
   const data = dropSound(ctx.sampleRate), buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
   buffer.copyToChannel(data, 0);
   const source = new AudioBufferSourceNode(ctx, { buffer });
-  source.connect(new GainNode(ctx, { gain: level * 2.2 })).connect(soft); source.start();
+  source.connect(new GainNode(ctx, { gain: level * 1.3 })).connect(soft); source.start();
 }
