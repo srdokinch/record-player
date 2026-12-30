@@ -4,8 +4,9 @@ import { RemotePlayer, output, setOutput, listDevices, isPhone } from './remote.
 import { palette } from './palette.js';
 import { drawRecord, svg, cover, STYLES, LABELS, OUTER, INNER } from './record.js';
 import { splitSides, sideName } from './sides.js';
-import { unlockNoise, setNoise, needle, mixWithApps, playHere, setRoom } from './noise.js';
+import { unlockNoise, setNoise, needle, mixWithApps, playHere, setRoom, brush } from './noise.js';
 import { eraOf, airNow } from './groove.js';
+import { wearOf, listened, wipe, keepWipe, drawWear, describeWear } from './wear.js';
 import { todayAir, lastWeather } from './weather.js';
 
 if (location.hostname === 'localhost') location.replace(location.href.replace('localhost', '127.0.0.1'));
@@ -40,6 +41,8 @@ let deck = null;      // ターンテーブルに載っているもの { disc, s
 let play = null;      // { index, position, paused, at }
 let held = null;      // 針を降ろす予定の位置 { index, ms }
 let shownIndex = -1, cueing = false, asked = false, job = 0, browsing = false, idle, finished = false;
+let runout = null;    // 聴き終えて、終わりの溝を回っている { since, year }
+let grip = null;      // 指で持っている針 { id, offset, end }
 const armAngle = new Spring(44, 45), armLift = new Spring(1, 90), stand = new Spring(0, 45), turnOver = new Spring(0, 55);
 const position = () => play.paused ? play.position : Math.min(play.position + performance.now() - play.at, deck.side.tracks[play.index].duration);
 const playing = () => Boolean(play) && !play.paused;
@@ -138,7 +141,7 @@ function frame(now) {
     if (i >= 0) n.slot.to = i;
     n.slot.step(dt);
     if (!wanted.has(disc) && b < 0.02) { n.record.remove(); n.sleeve.remove(); nodes.delete(disc); continue; }
-    const d = away ? -1 : n.slot.v - pos.v, spinning = deck?.disc === disc && (playing() || cueing);
+    const d = away ? -1 : n.slot.v - pos.v, spinning = deck?.disc === disc && (playing() || cueing || runout || grip);
     if (!spinning && n.speed < 1) n.speed = 0;
     n.speed += ((spinning ? 200 : 0) - n.speed) * Math.min(1, dt * 2.6);
     if (!still) n.angle = (n.angle + n.speed * dt) % 360;
@@ -161,6 +164,8 @@ function frame(now) {
   // ターンテーブルと針
   const shown = view !== 'stack', at = play ? { index: play.index, ms: position() } : held, seated = deck && (nodes.get(deck.disc)?.seat.v ?? 0) > 0.9;
   armAngle.to = at && seated && Math.abs(turnOver.v - turnOver.to) < 0.02 ? armFor(OUTER - (deck.side.starts[at.index] + at.ms) / deck.side.total * (OUTER - INNER)) : 44;
+  if (runout) armAngle.to = armFor(INNER - 6 - Math.min(4, (performance.now() - runout.since) / 500));
+  if (grip) { armAngle.v = armAngle.to = grip.angle; armAngle.speed = 0; }
   armLift.to = down() ? 0 : 1;
   armAngle.step(dt); armLift.step(dt);
   const base = `translate3d(${deckX - DECK.x * k}px,${deckY - DECK.y * k}px,0) rotateX(${TILT}deg)`;
@@ -174,11 +179,13 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 // 曲が始まる少し前に針は降りていて、曲のない溝の音がする
-const down = () => playing() || (cueing && asked);
-const yearNow = () => { const at = play || held; return (at && deck?.side.tracks[at.index]?.year) || deck?.disc.year; };
+const down = () => !grip && (playing() || (cueing && asked) || Boolean(runout));
+const yearNow = () => { const at = play || held; return (at && deck?.side.tracks[at.index]?.year) || runout?.year || deck?.disc.year; };
 function spot() {
   const at = play ? { index: play.index, ms: position() } : held;
-  return deck && at ? { uri: deck.disc.uri + deck.sideNo, year: yearNow(), at: (deck.side.starts[at.index] + at.ms) / 1000, total: deck.side.total / 1000 } : null;
+  if (!deck || !(at || runout)) return null;
+  const { scars, dust } = wearOf(deck.disc.uri), total = deck.side.total / 1000;
+  return { uri: deck.disc.uri + deck.sideNo, year: yearNow(), at: at ? (deck.side.starts[at.index] + at.ms) / 1000 : total + (performance.now() - runout.since) / 1000, total, scars, dust };
 }
 const touch = () => needle(down(), spot);
 
@@ -224,7 +231,7 @@ function clockNote() {
 const onDeck = () => deck && focus() === deck.disc;
 function buttons() {
   $('main').disabled = !focus();
-  $('main').textContent = !discs.length && !deck ? 'レコードなし' : !onDeck() ? 'かける' : playing() || cueing ? '一時停止' : '再生';
+  $('main').textContent = !discs.length && !deck ? 'レコードなし' : !onDeck() ? 'かける' : runout ? '針を上げる' : playing() || cueing ? '一時停止' : '再生';
   const many = deck && deck.sides.length > 1;
   $('flip').hidden = !many || !onDeck();
   if (many) $('flip').textContent = `${sideName((deck.sideNo + 1) % deck.sides.length)}面へ裏返す`;
@@ -261,20 +268,27 @@ $('scene').addEventListener('wheel', (e) => {
   }, 130);
 }, { passive: false });
 let drag = null;
-$('scene').onpointerdown = (e) => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, from: pos.to, moved: false, disc: e.target.closest('.record,.cover')?.disc, id: e.pointerId, delta: 0 }; };
+$('scene').onpointerdown = (e) => {
+  if (e.button || grip) return;
+  if (e.target.id === 'grab' && deck && view !== 'stack' && nodes.get(deck.disc)?.seat.v > 0.9) return hold(e);
+  drag = { x: e.clientX, y: e.clientY, from: pos.to, moved: false, disc: e.target.closest('.record,.cover')?.disc, id: e.pointerId, delta: 0 }; };
 $('scene').onpointermove = (e) => {
+  if (grip) { if (e.pointerId === grip.id) swing(e); return; }
   if (!drag || e.pointerId !== drag.id) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-  if (!drag.moved) { drag.moved = true; $('scene').setPointerCapture(e.pointerId); $('scene').classList.add('held'); }
+  if (!drag.moved) { drag.moved = true; if (deck && drag.disc === deck.disc) { drag.rub = true; drag.rx = e.clientX; drag.ry = e.clientY; } $('scene').setPointerCapture(e.pointerId); $('scene').classList.add('held'); }
+  if (drag.rub) { rub(Math.hypot(e.clientX - drag.rx, e.clientY - drag.ry)); drag.rx = e.clientX; drag.ry = e.clientY; return; }
   const ax = W * (small ? 0.52 : 0.37), ay = -H * (small ? 0.24 : 0.37);
   const steps = view === 'row' ? dx / (W * (small ? 0.3 : 0.17)) : view === 'stack' ? dy / (H * 0.095) : (dx * ax + dy * ay) / (ax * ax + ay * ay) * 1.3;
   const before = pos.to;
   browse(drag.from - steps, false); drag.delta = pos.to - before;
 };
 $('scene').onpointerup = $('scene').onpointercancel = (e) => {
+  if (grip) { if (e.pointerId === grip.id) release(e.type === 'pointercancel'); return; }
   if (!drag) return;
   const d = drag; drag = null; $('scene').classList.remove('held');
+  if (d.rub) { keepWipe(); return showWear(); }
   if (d.moved) return browse(pos.to + clamp(d.delta * 5, -1.5, 1.5));
   if (e.type === 'pointerup' && d.disc) { if (deck?.disc === d.disc) { browsing = false; toggle(); } else start(d.disc); }
 };
@@ -295,7 +309,7 @@ const unlock = () => { if (noisy) unlockNoise(); player.unlock?.(); };
 async function start(disc) {
   unlock();
   const mine = ++job;
-  player.pause(); play = held = null; cueing = false; finished = false; touch();
+  player.pause(); play = held = runout = null; cueing = false; finished = false; touch();
   try { if (!disc.tracks) await spotify.loadTracks(disc); } catch (e) { if (mine === job) { say(e.message); words(); } return; }
   if (mine !== job) return;
   if (!disc.tracks.length) return say('再生できる曲がありません。');
@@ -317,11 +331,60 @@ function put(disc) {
   align();
   if (n && i >= 0) n.slot.to = i;
   if (old && old !== disc) repaint(old);
+  hinted = false; showWear();
+  if (wearOf(disc.uri).dust > 0.5) say('ほこりが付いています。盤を指でなでると拭き取れます。');
+  else if (view !== 'stack' && !read('record.gripHint')) { localStorage.setItem('record.gripHint', 'true'); say('針は指で持って、好きな場所に落とせます。'); }
+}
+// ---- ほこりと傷 ----
+let hinted = false, brushed = 0;
+function showWear() {
+  if (!deck) return;
+  const n = nodeFor(deck.disc);
+  if (!n.wear) { n.wear = el('canvas', { className: 'wear' }); n.spin.append(n.wear); }
+  drawWear(n.wear, deck.disc.uri);
+}
+function rub(distance) {
+  const before = wearOf(deck.disc.uri).dust, dust = wipe(deck.disc.uri, distance / (500 * k) * 0.13);
+  if (performance.now() - brushed > 110) { brushed = performance.now(); if (noisy) unlockNoise(); brush(); showWear(); }
+  if (before > 0.02 && dust <= 0.02 && !hinted) { hinted = true; showWear(); say('ほこりが取れて、きれいになりました。'); }
+}
+// ---- 針を指で持つ ----
+// 画面の位置を、傾いたターンテーブルの上での針の角度に直す
+function armAt(e) {
+  const eye = 1700, t = TILT * Math.PI / 180, ox = W / 2, oy = H * 0.42, sy = e.clientY - oy;
+  const v = (eye * (sy - (deckY - oy))) / (eye * Math.cos(t) + sy * Math.sin(t)), s = eye / (eye - v * Math.sin(t));
+  const x = DECK.x + ((e.clientX - ox) / s + ox - deckX) / k, y = DECK.y + v / k;
+  return TO_CENTER - Math.atan2(y - PIVOT[1], x - PIVOT[0]) * 180 / Math.PI;
+}
+const REST = 44, LAST = armFor(INNER - 10);
+function hold(e) {
+  unlock(); job++; player.pause();
+  play = runout = null; cueing = false; finished = false; browsing = false;
+  grip = { id: e.pointerId, offset: armAngle.v - armAt(e), angle: armAngle.v };
+  $('scene').setPointerCapture(e.pointerId); $('scene').classList.add('held'); swing(e);
+}
+function swing(e) {
+  grip.angle = clamp(armAt(e) + grip.offset, LAST, REST + 2);
+  const r = Math.sqrt(DIST ** 2 + ARM ** 2 - 2 * DIST * ARM * Math.cos(grip.angle * Math.PI / 180)), share = (OUTER - r) / (OUTER - INNER), old = held?.index;
+  grip.end = share > 1; grip.off = r > OUTER + 14;
+  if (grip.off || grip.end) held = null;
+  else {
+    const ms = clamp(share, 0, 0.9999) * deck.side.total, { starts } = deck.side;
+    let index = starts.length - 1; while (index && starts[index] > ms) index--;
+    held = { index, ms: ms - starts[index] };
+  }
+  if (held?.index !== old || !held) words();
+}
+function release(cancelled) {
+  const g = grip; grip = null; $('scene').classList.remove('held'); unlock();
+  if (g.end) endGroove(deck.side.tracks.at(-1).year);
+  else if (held && !cancelled) return cue(held.index, held.ms, -500);
+  words(); touch();
 }
 async function cue(index, ms, settle = 0) {
   const mine = ++job;
   if (playing()) player.pause();
-  play = null; held = { index, ms }; cueing = true; asked = false; finished = false;
+  play = runout = null; held = { index, ms }; cueing = true; asked = false; finished = false;
   repaint(deck.disc); words(); touch();
   await wait(settle + 700);
   if (mine !== job) return;
@@ -340,8 +403,10 @@ function onState(s) {
     if (!play) return;
     if (follow(s.side)) { play = { ...play, index: 0 }; repaint(deck.disc); }
     const at = { index: play.index, ms: position() };
-    job++; play = null; cueing = false; held = s.finished ? null : at; touch();
-    if (s.finished && deck.sideNo + 1 < deck.sides.length) { if ($('auto').checked && !s.late) return turn(deck.sideNo + 1); finished = true; }
+    job++; play = null; cueing = false; held = s.finished ? null : at;
+    if (s.finished && deck.sideNo + 1 < deck.sides.length) finished = true;
+    if (s.finished && !s.late) endGroove(deck.side.tracks[at.index]?.year);
+    touch();
     words(); return remember();
   }
   const turned = play && follow(s.side);
@@ -350,14 +415,23 @@ function onState(s) {
   play = s; held = null; cueing = false; touch(); words(); remember();
   if (turned || (changed && deck.disc.kind === 'playlist')) repaint(deck.disc);
 }
+// 面が終わっても、針を上げるまで終わりの溝を回り続ける
+function endGroove(year) {
+  const mine = job;
+  runout = { since: performance.now(), year };
+  if ($('auto').checked && deck.sideNo + 1 < deck.sides.length) setTimeout(() => { if (runout && mine === job) turn(deck.sideNo + 1); }, 3900);
+  else setTimeout(() => { if (runout && mine === job) liftUp(); }, 600_000); // 忘れていても10分で上げる
+}
+function liftUp() { job++; runout = null; held = null; touch(); words(); }
 function toggle() {
   unlock();
+  if (runout) return liftUp();
   if (cueing) { job++; cueing = false; player.pause(); words(); } else if (play) { if (play.paused) { if (player instanceof RemotePlayer) cue(play.index, play.position); else player.resume(); } else player.pause(); } else if (held) cue(held.index, held.ms); else cue(0, 0);
 }
 async function turn(n, index = 0) {
   const mine = ++job;
   if (playing()) player.pause();
-  play = held = null; cueing = false; finished = false; touch(); words();
+  play = held = runout = null; cueing = false; finished = false; touch(); words();
   await wait(500);
   if (mine !== job) return;
   turnOver.v = 0; turnOver.speed = 0; turnOver.to = 1;
@@ -370,7 +444,7 @@ async function turn(n, index = 0) {
 }
 function skip(step) {
   unlock();
-  const index = (play || held)?.index ?? 0;
+  const index = (play || held)?.index ?? (runout ? deck.side.tracks.length + (step < 0 ? 0 : -1) : 0);
   if (step < 0 && play && position() > 3000) return cue(index, 0);
   if (deck.side.tracks[index + step]) return cue(index + step, 0);
   const n = deck.sideNo + step;
@@ -388,7 +462,7 @@ function remember() {
   const at = play ? { index: play.index, ms: position() } : held || { index: 0, ms: 0 }, { tracks, ...about } = deck.disc;
   localStorage.setItem(SESSION, JSON.stringify({ disc: about, side: deck.sideNo, index: at.index, ms: Math.round(at.ms), track: deck.side.tracks[at.index].uri }));
 }
-setInterval(() => { if (playing()) remember(); }, 5000);
+setInterval(() => { if (playing()) { remember(); listened(deck.disc.uri, 5); } showWear(); }, 5000);
 addEventListener('pagehide', () => { if (deck && spotify.isConnected() === !deck.disc.uri.startsWith('demo:')) remember(); });
 function saveSettings() {
   localStorage.setItem(SETTINGS, JSON.stringify({ ...read(SETTINGS), volume: $('volume').value, noise: $('noise').value, air: $('air').value, care: $('care').value, auto: $('auto').checked, view, source, appPress: looks.press.base, label: looks.label.base }));
@@ -455,6 +529,8 @@ function describeAir(text) {
 function describeNoise() {
   const now = { winter: '冬', mild: '春・秋', rainy: '梅雨', hot: '夏' }[airNow()];
   $('air').options[0].textContent = `季節に合わせる（いまは${now}）`;
+  $('wearNote').hidden = !deck;
+  if (deck) $('wearNote').textContent = `「${deck.disc.title}」は、${describeWear(deck.disc.uri)}`;
   $('eraNote').textContent = deck ? `いまの曲は${yearNow() ? `${yearNow()}年` : '年代不明'}なので、「${eraOf(yearNow()).name}」のノイズです。` : 'ノイズは曲の発売年に合わせて変わります。';
 }
 $('auto').onchange = saveSettings;

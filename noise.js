@@ -61,6 +61,14 @@ function feed() {
     sources.push(source); next += buffer.duration; at += buffer.duration;
   }
 }
+// 盤を布で拭く音
+export function brush() {
+  if (!ctx || !level) return;
+  const n = Math.floor(ctx.sampleRate * 0.14), buffer = ctx.createBuffer(1, n, ctx.sampleRate), d = buffer.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / n) ** 2;
+  const source = new AudioBufferSourceNode(ctx, { buffer });
+  source.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 2600 + Math.random() * 1200, Q: 0.7 })).connect(new GainNode(ctx, { gain: level * 0.35 })).connect(soft); source.start();
+}
 function drop() {
   if (!ctx || !level) return;
   const data = dropSound(ctx.sampleRate), buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);

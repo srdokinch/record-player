@@ -36,9 +36,10 @@ export class Groove {
   #rate; #tail; #low = [0, 0]; #lower = [0, 0]; #smooth = [0, 0]; #rough = 0; #hum = 0; #seed = 0; #uri = null;
   constructor(rate) { this.#rate = rate; this.#tail = [new Float32Array(Math.ceil(rate * 0.3)), new Float32Array(Math.ceil(rate * 0.3))]; }
 
-  // 面の at 秒目から length 秒分を作る。total はその面の長さ
-  render(length, { uri = '', year, at = 0, total = 1200, air = 'mild', care = 'usual' } = {}) {
-    const rate = this.#rate, n = Math.round(length * rate), era = eraOf(year), { t, h } = air.h ? air : AIRS[air] || AIRS.mild, dirt = CARES[care] ?? 1;
+  // 面の at 秒目から length 秒分を作る。total はその面の長さで、それを過ぎると、いちばん内側の輪の溝を回り続ける
+  // scars: 聴き込んだ傷の増え方（1 が新品）、dust: ほこり（0〜1）
+  render(length, { uri = '', year, at = 0, total = 1200, air = 'mild', care = 'usual', scars = 1, dust = 0.3 } = {}) {
+    const rate = this.#rate, n = Math.round(length * rate), era = eraOf(year), { t, h } = air.h ? air : AIRS[air] || AIRS.mild, dirt = (CARES[care] ?? 1) * (0.55 + 1.5 * dust);
     if (uri !== this.#uri) { this.#uri = uri; this.#seed = hash(uri); }
     const inner = clamp(at / total, 0, 1), speed = 1 - 0.58 * inner; // 溝の速さ。外側を 1 とする
     const dry = clamp((45 - h) / 20, 0, 1), damp = clamp((h - 60) / 20, 0, 1), chill = clamp((18 - t) / 12, 0, 1), heat = clamp((t - 26) / 8, 0, 1);
@@ -74,14 +75,23 @@ export class Groove {
     const turn = era.turn, first = Math.floor(at / turn), final = Math.floor((at + length) / turn), LONG = 16;
     for (let born = Math.max(0, first - LONG); born <= final; born++) {
       const r = seeded(this.#seed + Math.imul(born, 7919));
-      for (let left = era.scars * turn / 60 * (0.6 + 0.4 * dirt), x = r(); x < left; x += 1) {
+      for (let left = era.scars * scars * turn / 60, x = r(); x < left; x += 1) {
         const angle = r(), laps = 2 + Math.floor(r() ** 1.6 * (LONG - 2)), amp = 0.095 * era.size * heavy(r, 2.4, 3.5), ms = 0.3 + r() * 0.7, slant = (r() - 0.5) * 0.012, side = r() * 2 - 1, dir = sign(r);
         for (let lap = Math.max(0, first - born); lap < laps && born + lap <= final; lap++) {
           const fade = Math.sin(Math.PI * (lap + 0.7) / (laps + 0.4)); // 端の溝ほど浅い
+          if ((born + lap + angle) * turn > total) break;
           tick((born + lap + angle + slant * lap) * turn - at, dir * amp * fade * (0.8 + Math.random() * 0.4), ms, side);
         }
       }
-      if (born >= first && r() < era.pops * turn / 60 * 0.5) pop((born + r()) * turn - at, 0.16 * era.size * heavy(r, 3, 2) * sign(r), r() * 2 - 1);
+      if (born >= first && born * turn < total && r() < era.pops * turn / 60 * 0.5) pop((born + r()) * turn - at, 0.16 * era.size * heavy(r, 3, 2) * sign(r), r() * 2 - 1);
+    }
+
+    // 終わりの溝。1周ごとに、輪のつなぎ目を「ザッ」と越える。付いた傷も毎周そのまま鳴る
+    for (let lap = Math.max(0, Math.floor((at - total) / turn)); total + lap * turn < at + length; lap++) {
+      const zero = total + lap * turn - at, r = seeded(this.#seed ^ 0x5bd1e995), swell = 0.9 + Math.random() * 0.2;
+      for (let i = 0; i < 70; i++) { const x = (Math.random() + Math.random()) / 2; tick(zero + 0.12 + x * 0.11, 0.02 * swell * (0.3 + Math.random()) * sign(Math.random), 0.15 + Math.random() * 0.5, any() * 0.4); }
+      pop(zero + 0.17, 0.085 * swell, 0);
+      for (let i = 0; i < 3 + Math.round(2 * scars); i++) { const angle = 0.15 + r() * 0.83, amp = (0.02 + r() ** 2 * 0.07) * era.size * sign(r); tick(zero + angle * turn, amp * (0.85 + Math.random() * 0.3), 0.3 + r() * 0.6, r() * 2 - 1); }
     }
 
     // チリチリ。溝の荒れた場所に偏り、短くまとまって起きる
@@ -89,7 +99,7 @@ export class Groove {
       const lap = sec / turn, k = Math.floor(lap), part = Math.floor((lap - k) * 24), g = (b) => seeded(this.#seed + b * 31 + part * 977)();
       const b = Math.floor(k / 6), f = k / 6 - b; return 0.35 + 1.9 * (g(b) * (1 - f) + g(b + 1) * f) ** 2.5 * 2;
     };
-    const grain = era.grain * (0.55 + 0.45 * dirt) * (1 + 0.35 * damp + 0.25 * dry), peak = 4;
+    const grain = era.grain * (0.55 + 0.45 * dirt) * (0.7 + 0.3 * scars) * (1 + 0.35 * damp + 0.25 * dry), peak = 4;
     for (let s = gap(grain * peak); s < length; s += gap(grain * peak)) {
       if (Math.random() * peak > patch(at + s)) continue;
       const amp = 0.0065 * era.size * heavy(Math.random, 1.55, 14) * sign(Math.random), ms = 0.04 + Math.random() ** 2 * 0.26 + damp * 0.08;

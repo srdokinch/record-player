@@ -30,6 +30,8 @@ h1,h2,h3,p{margin:0}
 .plinth{position:absolute;inset:0;border-radius:5%/7%;background:linear-gradient(#f4f3f0,#fff);box-shadow:0 26px 0 -2px #dddbd6,0 70px 70px #00000026}
 .platter{position:absolute;left:6%;top:6.45%;width:61.333%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,#d8d7d3 0 90%,#fff 92% 97%,#cfcec9)}
 .lamp{position:absolute;right:5%;bottom:22%;width:4.4%;aspect-ratio:1;border-radius:50%;background:var(--red)}
+#grab{pointer-events:stroke;cursor:grab;touch-action:none}
+.wear{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;pointer-events:none}
 #arm{pointer-events:none;overflow:visible;filter:drop-shadow(0 8px 5px #0003)}
 
 .chrome{position:fixed;z-index:3;animation:appear .7s var(--ease) both}
@@ -65,7 +67,7 @@ nav{display:flex;align-items:center;gap:10px}
 #ticks i.now{left:0;right:0;height:2.5px;background:var(--red)}
 #year{position:absolute;right:66px;transform:translateY(-50%);padding:3px 11px;border-radius:14px;background:var(--ink);color:#fff;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 0 0 1.5px #ffffffd9}
 .hint{right:var(--edge);bottom:var(--edge);font-size:13px;color:#73726e}
-#message{position:fixed;z-index:9;left:50%;bottom:112px;transform:translateX(-50%);max-width:min(560px,90vw);padding:12px 20px;border-radius:22px;background:var(--ink);color:#fff}
+#message{pointer-events:none;width:max-content;position:fixed;z-index:9;left:50%;bottom:112px;transform:translateX(-50%);max-width:min(560px,90vw);padding:12px 20px;border-radius:22px;background:var(--ink);color:#fff}
 [data-view=row] .words{top:108px;width:min(70vw,900px)}
 [data-view=row] .words h1,[data-view=row] .sub{font-size:clamp(28px,min(4vw,6.6vh),56px);-webkit-line-clamp:1}
 [data-view=row] .note{margin-top:8px}
@@ -87,7 +89,8 @@ a.main{display:inline-grid;place-items:center;text-decoration:none}
 .field select{font:inherit;color:inherit}
 #eraNote{margin:2px 0 10px}
 #airNote{margin:-4px 0 12px}
-#noiseNote,#eraNote,#airNote{font-size:13px;color:#5f5e5a}
+#wearNote{margin:-6px 0 10px}
+#noiseNote,#eraNote,#airNote,#wearNote{font-size:13px;color:#5f5e5a}
 #howto{margin-bottom:10px;color:#5f5e5a}
 code{user-select:all;overflow-wrap:anywhere}
 a{color:inherit;text-underline-offset:3px}
@@ -128,6 +131,7 @@ legend{padding:0;color:#5f5e5a}
   .ruler{width:40px;height:220px;margin-top:-90px;border-radius:20px}
   #ticks{inset:20px 11px}#year{right:48px}
   .hint{display:none}
+  #message{bottom:auto;top:44vh}
   input,select,.field select{font-size:16px}
   .controls{right:var(--edge);flex-wrap:wrap}
   .main{min-width:112px;padding:0 22px}
