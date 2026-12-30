@@ -4,7 +4,8 @@ import { RemotePlayer, output, setOutput, listDevices, isPhone } from './remote.
 import { palette } from './palette.js';
 import { drawRecord, svg, cover, STYLES, LABELS, OUTER, INNER } from './record.js';
 import { splitSides, sideName } from './sides.js';
-import { unlockNoise, setNoise, needle, mixWithApps, playHere } from './noise.js';
+import { unlockNoise, setNoise, needle, mixWithApps, playHere, setRoom } from './noise.js';
+import { eraOf, airNow } from './groove.js';
 
 if (location.hostname === 'localhost') location.replace(location.href.replace('localhost', '127.0.0.1'));
 
@@ -159,7 +160,7 @@ function frame(now) {
   // ターンテーブルと針
   const shown = view !== 'stack', at = play ? { index: play.index, ms: position() } : held, seated = deck && (nodes.get(deck.disc)?.seat.v ?? 0) > 0.9;
   armAngle.to = at && seated && Math.abs(turnOver.v - turnOver.to) < 0.02 ? armFor(OUTER - (deck.side.starts[at.index] + at.ms) / deck.side.total * (OUTER - INNER)) : 44;
-  armLift.to = playing() ? 0 : 1;
+  armLift.to = down() ? 0 : 1;
   armAngle.step(dt); armLift.step(dt);
   const base = `translate3d(${deckX - DECK.x * k}px,${deckY - DECK.y * k}px,0) rotateX(${TILT}deg)`;
   $('deck').style.transform = base; $('deck').style.zIndex = 100;
@@ -171,7 +172,14 @@ function frame(now) {
   clockNote();
   requestAnimationFrame(frame);
 }
-const touch = () => needle(playing());
+// 曲が始まる少し前に針は降りていて、曲のない溝の音がする
+const down = () => playing() || (cueing && asked);
+const yearNow = () => { const at = play || held; return (at && deck?.side.tracks[at.index]?.year) || deck?.disc.year; };
+function spot() {
+  const at = play ? { index: play.index, ms: position() } : held;
+  return deck && at ? { uri: deck.disc.uri + deck.sideNo, year: yearNow(), at: (deck.side.starts[at.index] + at.ms) / 1000, total: deck.side.total / 1000 } : null;
+}
+const touch = () => needle(down(), spot);
 
 // ---- 文字、背景色、ボタン ----
 const focus = () => (deck && !browsing ? deck.disc : lane[nearest()]);
@@ -382,7 +390,7 @@ function remember() {
 setInterval(() => { if (playing()) remember(); }, 5000);
 addEventListener('pagehide', () => { if (deck && spotify.isConnected() === !deck.disc.uri.startsWith('demo:')) remember(); });
 function saveSettings() {
-  localStorage.setItem(SETTINGS, JSON.stringify({ ...read(SETTINGS), volume: $('volume').value, noise: $('noise').value, auto: $('auto').checked, view, source, appPress: looks.press.base, label: looks.label.base }));
+  localStorage.setItem(SETTINGS, JSON.stringify({ ...read(SETTINGS), volume: $('volume').value, noise: $('noise').value, air: $('air').value, care: $('care').value, auto: $('auto').checked, view, source, appPress: looks.press.base, label: looks.label.base }));
 }
 function restoreSettings() {
   const s = read(SETTINGS) || {};
@@ -394,7 +402,8 @@ function restoreSettings() {
   $('auto').checked = s.auto ?? isPhone; // スマホでは画面を消していても続くように
   if (['diagonal', 'row', 'stack'].includes(s.view)) view = s.view;
   if (['playlists', 'albums', 'recent'].includes(s.source)) source = s.source;
-  setNoise(+$('noise').value);
+  for (const id of ['air', 'care']) if ([...$(id).options].some((o) => o.value === s[id])) $(id).value = s[id];
+  setNoise(+$('noise').value); setRoom({ air: $('air').value, care: $('care').value });
 }
 async function restoreRecord() {
   const s = read(SESSION), mine = job;
@@ -423,6 +432,12 @@ function setView(v) {
 all('#views button').forEach((b) => { b.onclick = () => { setView(b.dataset.view); saveSettings(); }; });
 $('volume').oninput = () => { player.setVolume(+$('volume').value); saveSettings(); };
 $('noise').oninput = () => { setNoise(+$('noise').value); saveSettings(); };
+for (const id of ['air', 'care']) $(id).onchange = () => { setRoom({ [id]: $(id).value }); saveSettings(); };
+function describeNoise() {
+  const now = { winter: '冬', mild: '春・秋', rainy: '梅雨', hot: '夏' }[airNow()];
+  $('air').options[0].textContent = `季節に合わせる（いまは${now}）`;
+  $('eraNote').textContent = deck ? `いまの曲は${yearNow() ? `${yearNow()}年` : '年代不明'}なので、「${eraOf(yearNow()).name}」のノイズです。` : 'ノイズは曲の発売年に合わせて変わります。';
+}
 $('auto').onchange = saveSettings;
 
 // ---- 音を出す機器 ----
@@ -466,7 +481,7 @@ async function retry() {
 }
 $('wakeRetry').onclick = retry;
 document.addEventListener('visibilitychange', () => { if (!document.hidden) retry(); });
-$('openSettings').onclick = () => { $('settings').showModal(); if (spotify.isConnected()) fillOutputs(); };
+$('openSettings').onclick = () => { describeNoise(); $('settings').showModal(); if (spotify.isConnected()) fillOutputs(); };
 all('[data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
 all('dialog').forEach((d) => { d.addEventListener('click', (e) => { if (e.target === d && d.classList.contains('sheet')) d.close(); }); });
 
@@ -566,7 +581,7 @@ async function boot() {
     player = remote ? new RemotePlayer() : new spotify.SpotifyPlayer(+$('volume').value); player.onError = say;
     $('outputBox').hidden = false; $('volumeRow').hidden = $('classic').hidden = remote || isPhone; // 音量は、音を出す機器の側で変える
     if (!remote && isPhone) playHere();
-    if (remote && isPhone) { noisy = mixWithApps(); $('noiseRow').hidden = !noisy; $('noiseNote').hidden = !navigator.audioSession; }
+    if (remote && isPhone) { noisy = mixWithApps(); $('noiseRow').hidden = $('roomBox').hidden = !noisy; $('noiseNote').hidden = !navigator.audioSession; }
     $('disconnect').hidden = false; $('howto').hidden = true;
     $('connect').textContent = spotify.canRead('recent') && spotify.canRead('playlists') ? 'ログインし直す' : '許可を追加';
     if (!spotify.canRead(source)) source = 'albums';

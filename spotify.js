@@ -75,7 +75,7 @@ export async function api(path, options = {}) {
 const names = (artists) => (artists || []).map((x) => x.name).join(', ');
 // 並び順は決まっていないので、一番大きい画像を選ぶ
 const largest = (images) => (images || []).reduce((a, b) => ((b.width || 0) > (a?.width || 0) ? b : a || b), null)?.url || '';
-const toTrack = (t) => ({ uri: t.uri, name: t.name, artist: names(t.artists), duration: t.duration_ms, image: largest(t.album?.images) });
+const toTrack = (t) => ({ uri: t.uri, name: t.name, artist: names(t.artists), duration: t.duration_ms, image: largest(t.album?.images), year: (t.album?.release_date || '').slice(0, 4) });
 const toAlbum = (a) => ({
   id: a.id, uri: a.uri, kind: 'album', title: a.name, artist: names(a.artists), image: largest(a.images), year: (a.release_date || '').slice(0, 4),
   tracks: a.tracks && !a.tracks.next ? a.tracks.items.map(toTrack) : null,
