@@ -4,7 +4,7 @@ import { api } from './spotify.js';
 const KEY = 'record.output';
 export const isPhone = matchMedia('(hover: none) and (pointer: coarse)').matches;
 // { mode: 'browser' | 'auto' | 'device', id, name }
-export const output = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { mode: isPhone ? 'auto' : 'browser' }; } catch { return { mode: 'auto' }; } };
+export const output = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { mode: 'browser' }; } catch { return { mode: 'browser' }; } };
 export const setOutput = (v) => localStorage.setItem(KEY, JSON.stringify(v));
 export const listDevices = async () => (await api('/me/player/devices')).devices.filter((d) => d.id && !d.is_restricted);
 
