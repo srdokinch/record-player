@@ -3,19 +3,20 @@ let ctx, gain, level = 0.35, boost = 1, on = false;
 
 // Spotify アプリの曲を止めずに重ねる。重ねる設定がない古い iPhone では、曲を優先して雑音を出さない
 export function mixWithApps() {
-  boost = 2.5; // スマホの小さなスピーカーでも、曲に埋もれないように
+  boost = 9; // スマホの小さなスピーカーでも、曲に埋もれないように
   if (navigator.audioSession) { navigator.audioSession.type = 'ambient'; return true; }
   return !/iPhone|iPad|Macintosh.*Mobile/.test(navigator.userAgent);
 }
 // 曲もこのページから出すとき。iPhone のサイレントモードでも鳴る代わりに、ほかのアプリの音は止まる
 export function playHere() {
-  boost = 2.5;
+  boost = 9;
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
 }
 // 別のアプリから戻ると止められていることがあるので、鳴らし直す
 const wakeNoise = () => { if (ctx && ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); };
 document.addEventListener('visibilitychange', wakeNoise);
 document.addEventListener('pointerup', wakeNoise);
+setInterval(() => { if (on) wakeNoise(); }, 1000); // 曲が始まるときに止められることもある
 
 export function unlockNoise() {
   if (ctx) return ctx.resume();
@@ -29,7 +30,9 @@ export function unlockNoise() {
   const src = new AudioBufferSourceNode(ctx, { buffer, loop: true });
   const tone = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 2200, Q: 0.4 });
   gain = new GainNode(ctx, { gain: 0 });
-  src.connect(tone).connect(gain).connect(ctx.destination);
+  // 大きくしても音が割れないよう、上限をなだらかに抑える
+  const soft = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 1.5) / Math.tanh(1.5) * 0.85) });
+  src.connect(tone).connect(gain).connect(soft).connect(ctx.destination);
   src.start();
   apply();
 }
