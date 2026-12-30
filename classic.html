@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>レコードプレーヤー</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15'/><circle cx='16' cy='16' r='6' fill='%23f06a2a'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<main>
+  <section class="deck" id="deck" aria-label="ターンテーブル">
+    <div class="platter"></div>
+    <div class="record" id="record" hidden>
+      <div class="disc" id="disc">
+        <svg id="bands" viewBox="-250 -250 500 500" aria-hidden="true"></svg>
+      </div>
+      <div class="sheen"></div>
+    </div>
+    <div class="spindle"></div>
+    <svg class="arm-layer" viewBox="0 0 900 620" aria-hidden="true">
+      <circle cx="740" cy="130" r="58" fill="#a9afae"/>
+      <circle cx="740" cy="130" r="46" fill="#c9cecc" stroke="#8b9291"/>
+      <g id="armShadow" opacity=".28"><path d="M0-62V385L-14 440" fill="none" stroke="#000" stroke-width="11"/><rect x="-27" y="424" width="26" height="46" rx="3"/></g>
+      <g id="arm">
+        <rect x="-19" y="-92" width="38" height="46" rx="5" fill="#3a4040"/>
+        <rect x="-19" y="-60" width="38" height="4" fill="#8b9291"/>
+        <path d="M0-50V385L-10 432" fill="none" stroke="#6f7776" stroke-width="11" stroke-linejoin="round"/>
+        <path d="M-1.5-50V385L-11.5 432" fill="none" stroke="#f3f5f4" stroke-width="4" stroke-linejoin="round"/>
+        <g transform="rotate(12 -10 432)">
+          <rect x="-22" y="426" width="24" height="42" rx="3" fill="#24292a"/>
+          <rect x="-22" y="452" width="24" height="5" fill="#f06a2a"/>
+          <path d="M2 434h15" stroke="#24292a" stroke-width="4" stroke-linecap="round"/>
+        </g>
+        <circle r="19" fill="#4b5251"/><circle r="8" fill="#c9cecc"/>
+        <rect id="armGrip" x="-48" y="330" width="96" height="165" fill="transparent"/>
+      </g>
+    </svg>
+    <button class="start" id="toggle" disabled>START<br>STOP</button>
+    <label class="fader fader-noise"><input id="noise" type="range" min="0" max="1" step=".01" value=".35"><span>ノイズ</span></label>
+    <label class="fader fader-vol"><input id="volume" type="range" min="0" max="1" step=".01" value=".7"><span>音量</span></label>
+  </section>
+
+  <section class="notes" aria-label="再生中のレコード">
+    <div class="sleeve" id="sleeve"><p>下の棚からレコードを選んでください</p></div>
+    <div class="credits"><h1 id="title"></h1><p id="artist"></p></div>
+    <div class="sides" id="sides" hidden>
+      <button id="flip"></button>
+      <label id="autoLabel"><input id="auto" type="checkbox">自動で裏返す</label>
+      <button id="openPress">盤とラベル</button>
+      <a href="/" style="color:inherit">新しい画面へ</a>
+    </div>
+    <ol id="tracks"></ol>
+  </section>
+
+  <section class="shelf" aria-label="レコード棚">
+    <header>
+      <div class="tabs" id="tabs" hidden>
+        <button data-source="albums" aria-pressed="true">保存したアルバム</button>
+        <button data-source="tracks" aria-pressed="false">お気に入り曲のアルバム</button>
+        <button data-source="playlists" aria-pressed="false">プレイリスト</button>
+      </div>
+      <p id="mode">デモ用レコード（曲の音は出ません）</p>
+      <button id="grant" hidden>許可を追加する</button>
+      <form id="search" role="search" hidden><input id="query" type="search" required placeholder="アルバムを探す" aria-label="アルバムを探す"><button>検索</button></form>
+      <button id="connect">Spotify につなぐ</button>
+    </header>
+    <ul id="crate"></ul>
+  </section>
+</main>
+
+<p id="message" role="status" hidden></p>
+
+<dialog id="pressDialog" aria-labelledby="pressTitle">
+  <h2 id="pressTitle">盤とラベルを選ぶ</h2>
+  <div class="looktabs" id="lookTabs"><button type="button" data-look="press">盤</button><button type="button" data-look="label">ラベル</button></div>
+  <fieldset>
+    <legend>どのレコードに使うか</legend>
+    <label><input type="radio" name="scope" value="one" checked>このレコードだけ</label>
+    <label><input type="radio" name="scope" value="all">すべてのレコード（標準にする）</label>
+  </fieldset>
+  <div id="presses"></div>
+  <p id="pressNote" role="status"></p>
+  <div class="actions"><button type="button" id="pressReset">標準に戻す</button><button type="button" class="primary" id="pressClose">閉じる</button></div>
+</dialog>
+
+<dialog id="setup" aria-labelledby="setupTitle">
+  <form id="setupForm">
+    <h2 id="setupTitle">Spotify につなぐ</h2>
+    <ol>
+      <li><a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify Developer Dashboard</a> を開き、Create app を押す</li>
+      <li>Redirect URI にこれを登録する <code id="redirect"></code></li>
+      <li>できたアプリの Client ID を下に貼る（Client Secret は不要）</li>
+    </ol>
+    <label>Client ID<input id="clientId" required pattern="[0-9a-zA-Z]{32}" title="32文字の英数字" autocomplete="off" spellcheck="false"></label>
+    <div class="actions"><button type="button" id="cancel">閉じる</button><button class="primary">ログインへ進む</button></div>
+  </form>
+</dialog>
+</body>
+</html>

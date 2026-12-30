@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>レコードプレーヤー</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15'/><circle cx='16' cy='16' r='6' fill='%23e5342b'/></svg>">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div id="tint"></div><div id="horizon"></div>
+<div id="scene" aria-hidden="true">
+  <div id="deck"><div class="plinth"></div><div class="platter"></div><i class="lamp"></i></div>
+  <svg id="arm" viewBox="0 0 900 620"><g id="armTurn"><rect x="-18" y="-86" width="36" height="42" rx="6" fill="#d9d9d6"/><path d="M0-46V385L-10 432" fill="none" stroke="#b9bab8" stroke-width="12" stroke-linejoin="round"/><path d="M-2-46V385L-12 432" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><rect x="-22" y="426" width="24" height="42" rx="4" fill="#1b1b1b" transform="rotate(12 -10 432)"/><circle r="26" fill="#ecebe8" stroke="#cfcfcb" stroke-width="2"/><circle r="9" fill="#bdbdb9"/></g></svg>
+</div>
+
+<header class="chrome">
+  <p class="logo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><circle cx="12" cy="12" r="4" fill="#e9e7e2"/></svg>Record Player</p>
+  <nav>
+    <button class="round" id="openSettings" aria-label="設定"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9m5 0h2M4 16h2m5 0h9"/><circle cx="15.5" cy="8" r="2.5"/><circle cx="8.5" cy="16" r="2.5"/></svg></button>
+    <button class="pill" id="openList">一覧</button>
+    <div class="segment" id="sources"><button data-source="playlists">プレイリスト</button><button data-source="albums">アルバム</button><button data-source="recent">最近聴いた曲</button></div>
+  </nav>
+</header>
+
+<section class="words" id="words" aria-live="polite"><h1 id="title"></h1><p class="sub" id="artist"></p><p class="note" id="note"></p></section>
+
+<div class="controls chrome">
+  <button class="main" id="main" disabled>読み込み中</button>
+  <button class="round" id="prev" aria-label="前へ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="round" id="next" aria-label="次へ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="pill" id="flip" hidden></button>
+</div>
+
+<div class="ruler chrome" id="ruler" role="slider" tabindex="0" aria-label="レコードの位置" aria-valuemin="1"><span id="year"></span><div id="ticks"></div></div>
+<p class="hint chrome" id="hint">ドラッグ・スクロール・矢印キーで送る</p>
+<p id="message" role="status" hidden></p>
+
+<dialog id="list" class="full" aria-labelledby="listTitle">
+  <div class="listhead"><h2 id="listTitle" tabindex="-1" autofocus>一覧</h2>
+    <form id="search" role="search"><input id="query" type="search" required placeholder="アルバムを探す" aria-label="アルバムを探す"><button class="pill">検索</button></form>
+    <button class="pill" id="liked">お気に入り曲のアルバム</button><button class="round" data-close aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <ul id="rows"></ul>
+</dialog>
+
+<dialog id="settings" class="sheet" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle">設定</h2>
+  <h3>並べ方</h3>
+  <div class="segment" id="views"><button data-view="diagonal">斜め</button><button data-view="row">横一列</button><button data-view="stack">積み重ね</button></div>
+  <h3>レコード</h3>
+  <p><button class="pill" id="openLooks">盤とラベルを選ぶ</button></p>
+  <label class="check"><input type="checkbox" id="auto">面が終わったら自動で裏返す</label>
+  <h3>音</h3>
+  <label class="field" id="outputBox" hidden>音を出す機器<select id="output"></select></label>
+  <label class="slide" id="volumeRow">音量<input type="range" id="volume" min="0" max="1" step=".01" value=".7"></label>
+  <label class="slide" id="noiseRow">ノイズ<input type="range" id="noise" min="0" max="1" step=".01" value=".35"></label>
+  <h3>Spotify</h3>
+  <form id="connectForm">
+    <p id="howto"><a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify の開発者ページ</a>でアプリを作り、Redirect URI に <code id="redirect"></code> を登録して、Client ID を貼ってください。</p>
+    <label class="field">Client ID<input id="clientId" required pattern="[0-9a-zA-Z]{32}" title="32文字の英数字" autocomplete="off" spellcheck="false"></label>
+    <button class="main small" id="connect">ログイン</button> <button type="button" class="pill" id="disconnect" hidden>接続を解除</button>
+  </form>
+  <p class="foot"><a href="classic.html" id="classic">針を手で動かせる画面を開く</a><button class="main small" data-close>閉じる</button></p>
+</dialog>
+
+<dialog id="wake" class="sheet" aria-labelledby="wakeTitle">
+  <h2 id="wakeTitle">Spotify を開いてください</h2>
+  <p id="wakeText"></p>
+  <p class="foot"><a class="main small" id="wakeOpen">Spotify を開く</a><button class="pill" id="wakeRetry">もう一度試す</button><button class="pill" data-close>閉じる</button></p>
+</dialog>
+
+<dialog id="looks" class="sheet wide" aria-labelledby="looksTitle">
+  <h2 id="looksTitle">盤とラベルを選ぶ</h2>
+  <div class="segment" id="lookTabs"><button data-look="press">盤</button><button data-look="label">ラベル</button></div>
+  <fieldset><legend id="lookFor"></legend><label class="check"><input type="radio" name="scope" value="one" checked>このレコードだけ</label><label class="check"><input type="radio" name="scope" value="all">すべてのレコード（標準にする）</label></fieldset>
+  <div id="tiles"></div>
+  <p class="foot"><button class="pill" id="lookReset">標準に戻す</button><button class="main small" data-close>閉じる</button></p>
+</dialog>
+</body>
+</html>
