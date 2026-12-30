@@ -1,8 +1,9 @@
 // レコードのチリチリ音。Spotify の音には触れず、別の音として重ねる。
-let ctx, gain, level = 0.35, on = false;
+let ctx, gain, level = 0.35, boost = 1, on = false;
 
 // Spotify アプリの曲を止めずに重ねる。重ねる設定がない古い iPhone では、曲を優先して雑音を出さない
 export function mixWithApps() {
+  boost = 2.5; // スマホの小さなスピーカーでも、曲に埋もれないように
   if (navigator.audioSession) { navigator.audioSession.type = 'ambient'; return true; }
   return !/iPhone|iPad|Macintosh.*Mobile/.test(navigator.userAgent);
 }
@@ -27,7 +28,7 @@ export function unlockNoise() {
   src.start();
   apply();
 }
-const apply = () => gain?.gain.setTargetAtTime(on ? level : 0, ctx.currentTime, 0.08);
+const apply = () => gain?.gain.setTargetAtTime(on ? level * boost : 0, ctx.currentTime, 0.08);
 export const setNoise = (v) => { level = v; apply(); };
 export const needle = (down) => { if (on !== down) { on = down; apply(); if (down) thump(); } };
 

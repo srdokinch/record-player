@@ -565,7 +565,7 @@ async function boot() {
     const remote = output().mode !== 'browser';
     player = remote ? new RemotePlayer() : new spotify.SpotifyPlayer(+$('volume').value); player.onError = say;
     $('outputBox').hidden = false; $('volumeRow').hidden = $('classic').hidden = remote; // 音量は、音を出す機器の側で変える
-    if (remote && isPhone) { noisy = mixWithApps(); $('noiseRow').hidden = !noisy; }
+    if (remote && isPhone) { noisy = mixWithApps(); $('noiseRow').hidden = !noisy; $('noiseNote').hidden = !navigator.audioSession; }
     $('disconnect').hidden = false; $('howto').hidden = true;
     $('connect').textContent = spotify.canRead('recent') && spotify.canRead('playlists') ? 'ログインし直す' : '許可を追加';
     if (!spotify.canRead(source)) source = 'albums';
