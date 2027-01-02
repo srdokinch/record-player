@@ -4,7 +4,7 @@ import { RemotePlayer, output, setOutput, listDevices, isPhone } from './remote.
 import { palette } from './palette.js';
 import { drawRecord, svg, cover, STYLES, LABELS, OUTER, INNER } from './record.js';
 import { splitSides, sideName } from './sides.js';
-import { unlockNoise, setNoise, needle, mixWithApps, playHere, setRoom, brush } from './noise.js';
+import { prepareSettings, unlockNoise, setNoise, needle, mixWithApps, playHere, setRoom, brush } from './noise.js';
 import { eraOf, airNow } from './groove.js';
 import { wearOf, listened, wipe, keepWipe, drawWear, describeWear } from './wear.js';
 import { todayAir, lastWeather } from './weather.js';
@@ -508,6 +508,7 @@ function saveSettings() {
   localStorage.setItem(SETTINGS, JSON.stringify({ ...read(SETTINGS), volume: $('volume').value, noise: $('noise').value, air: $('air').value, care: $('care').value, auto: $('auto').checked, view, source, appPress: looks.press.base, label: looks.label.base }));
 }
 function restoreSettings() {
+  prepareSettings();
   const s = read(SETTINGS) || {};
   for (const look of Object.values(looks)) { look.own = read(look.key) || {}; if (known(look, s[look.setting])) look.base = s[look.setting]; }
   // 「無地」は、以前は盤の種類だった

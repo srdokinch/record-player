@@ -3,7 +3,7 @@ import * as spotify from './spotify.js';
 import { palette, knownPalette } from './palette.js';
 import { drawRecord, svg, cover, STYLES, LABELS, OUTER, INNER } from './record.js';
 import { splitSides, sideName } from './sides.js';
-import { unlockNoise, setNoise, needle } from './noise.js';
+import { prepareSettings, unlockNoise, setNoise, needle } from './noise.js';
 
 // Spotify は localhost をリダイレクト先として認めない
 if (location.hostname === 'localhost') location.replace(location.href.replace('localhost', '127.0.0.1'));
@@ -312,6 +312,7 @@ setInterval(() => { if (play && !play.paused) remember(); }, 5000);
 addEventListener('pagehide', () => { if (disc && spotify.isConnected() === !disc.uri.startsWith('demo:')) remember(); });
 
 function restoreSettings() {
+  prepareSettings();
   const s = read(SETTINGS);
   restoreLooks(s);
   if (!s) return;

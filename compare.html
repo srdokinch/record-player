@@ -60,7 +60,7 @@ async function show(disc, button) {
 document.querySelectorAll('[data-use]').forEach((b) => { b.onclick = () => {
   let s = {};
   try { s = JSON.parse(localStorage.getItem('record.settings')) || {}; } catch {}
-  localStorage.setItem('record.settings', JSON.stringify({ volume: '0.7', noise: '0.35', auto: false, ...s, ...(labels ? { label: b.dataset.use, press: !s.press || s.press === 'picture' ? 'label' : s.press, appPress: !s.appPress || s.appPress === 'picture' ? 'label' : s.appPress } : { press: b.dataset.use, appPress: b.dataset.use }) }));
+  localStorage.setItem('record.settings', JSON.stringify({ auto: false, ...s, ...(labels ? { label: b.dataset.use, press: !s.press || s.press === 'picture' ? 'label' : s.press, appPress: !s.appPress || s.appPress === 'picture' ? 'label' : s.appPress } : { press: b.dataset.use, appPress: b.dataset.use }) }));
   location.href = '/';
 }; });
 $('spin').onclick = () => { $('spin').textContent = document.body.classList.toggle('stopped') ? '回す' : '止める'; };

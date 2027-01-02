@@ -2,7 +2,20 @@
 import { Groove, dropSound, airNow } from './groove.js';
 
 const CHUNK = 1.8, AHEAD = 2.8; // 1回転分ずつ、少し先まで作っておく
-let ctx, gain, soft, groove, level = 0.35, boost = 2.4, on = false;
+const phone = matchMedia('(hover: none) and (pointer: coarse)').matches;
+// パソコンでは、つまみの真ん中（0.5）がちょうどよい大きさになるようにし、上げる余裕を残す
+let ctx, gain, soft, groove, level = 0.35, boost = phone ? 2.4 : 4.8, on = false;
+const TOUCH = phone ? 1 : 2; // 針が落ちる音と、盤を拭く音
+
+// パソコンの最初の大きさ。前の版で決めた位置は、同じ大きさになるよう直す
+export function prepareSettings(key = 'record.settings') {
+  if (phone) return;
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+  if (s.noiseScale === 2) return;
+  const noise = s.noise === undefined ? 0.5 : s.noise / 2;
+  localStorage.setItem(key, JSON.stringify({ ...s, volume: s.volume ?? '0.1', noise: String(noise), noiseScale: 2 }));
+}
 let where = null, room = { air: 'auto', care: 'usual' }, sources = [], next = 0, at = 0;
 
 // Spotify アプリの曲を止めずに重ねる。重ねる設定がない古い iPhone では、曲を優先して雑音を出さない
@@ -67,12 +80,12 @@ export function brush() {
   const n = Math.floor(ctx.sampleRate * 0.14), buffer = ctx.createBuffer(1, n, ctx.sampleRate), d = buffer.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / n) ** 2;
   const source = new AudioBufferSourceNode(ctx, { buffer });
-  source.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 2600 + Math.random() * 1200, Q: 0.7 })).connect(new GainNode(ctx, { gain: level * 0.35 })).connect(soft); source.start();
+  source.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 2600 + Math.random() * 1200, Q: 0.7 })).connect(new GainNode(ctx, { gain: level * TOUCH * 0.35 })).connect(soft); source.start();
 }
 function drop() {
   if (!ctx || !level) return;
   const data = dropSound(ctx.sampleRate), buffer = ctx.createBuffer(1, data.length, ctx.sampleRate);
   buffer.copyToChannel(data, 0);
   const source = new AudioBufferSourceNode(ctx, { buffer });
-  source.connect(new GainNode(ctx, { gain: level * 1.3 })).connect(soft); source.start();
+  source.connect(new GainNode(ctx, { gain: level * TOUCH * 1.3 })).connect(soft); source.start();
 }
