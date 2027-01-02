@@ -105,6 +105,13 @@ export async function fetchShelf(source, offset, query) {
   return { discs, next: page.next ? offset + 50 : null };
 }
 
+// 共有された URI（プレイリストかアルバム）から、レコードを1枚作る
+export async function fetchDisc(uri) {
+  const [, kind, id] = uri.split(':');
+  const found = await api(`/${kind}s/${id}`);
+  return kind === 'playlist' ? { ...toPlaylist(found), tracks: null } : toAlbum(found);
+}
+
 export async function loadTracks(disc) {
   if (disc.tracks) return;
   const tracks = [], playlist = disc.kind === 'playlist';
@@ -125,22 +132,26 @@ export async function loadTracks(disc) {
 export class SpotifyPlayer {
   onState = () => {};
   onError = () => {};
+  // 外（ATOM Lite など）から再生・停止を頼まれたとき。{ down, context }。設定しなければ、外からの再生には反応しない
+  onSignal = null;
+  #volume; #muted = false; #called = false; #context = null;
   #sdk; #device; #ready; #side = null; #start = 0; #last = 0; #shuffled = false; #expect = null; #wasPlaying = false; #loaded = false; #halt = false;
 
-  constructor(volume) {
+  constructor(volume, name = 'レコードプレーヤー') {
+    this.#volume = volume;
     this.#ready = new Promise((resolve, reject) => {
       const start = () => {
         this.#sdk = new Spotify.Player({
-          name: 'レコードプレーヤー', volume,
+          name, volume,
           getOAuthToken: (cb) => token().then(cb, (e) => this.onError(e.message)),
         });
         const fail = (text) => ({ message }) => { const e = new Error(`${text}（${message}）`); reject(e); this.onError(e.message); };
-        this.#sdk.addListener('ready', ({ device_id }) => { this.#device = device_id; resolve(); });
+        this.#sdk.addListener('ready', ({ device_id }) => { this.#device = device_id; if (!this.#side) this.#mute(true); resolve(); });
         this.#sdk.addListener('initialization_error', fail('このブラウザでは Spotify を再生できません'));
         this.#sdk.addListener('authentication_error', fail('Spotify の認証に失敗しました'));
         this.#sdk.addListener('account_error', fail('Spotify Premium が必要です'));
         this.#sdk.addListener('playback_error', ({ message }) => this.onError(`再生できませんでした（${message}）`));
-        this.#sdk.addListener('autoplay_failed', () => this.onError('ブラウザが再生を止めました。START を押してください。'));
+        this.#sdk.addListener('autoplay_failed', () => this.onError('ブラウザが再生を止めました。画面を1回クリックしてから、もう一度試してください。'));
         this.#sdk.addListener('player_state_changed', (s) => this.#receive(s));
         this.#sdk.connect();
       };
@@ -154,8 +165,9 @@ export class SpotifyPlayer {
     this.#ready.catch(() => {});
   }
 
-  // クリック直後に呼ぶ。ブラウザの自動再生制限を解除する。
-  unlock() { this.#sdk?.activateElement(); }
+  // クリック直後に呼ぶ。ブラウザの自動再生制限を解除する。まだ準備中なら false
+  unlock() { if (!this.#device) return false; this.#sdk.activateElement(); return true; }
+  ready() { return this.#ready; }
 
   async playAt(side, index, position) {
     const expect = { index, until: Date.now() + 4000 };
@@ -167,6 +179,10 @@ export class SpotifyPlayer {
     await this.#ready;
     if (this.#expect !== expect) return;
     if (this.#shuffled) await this.#keepOrder();
+    // 合図として鳴っている曲は、音を戻す前に止める
+    if (this.#called) { this.#called = false; await this.#sdk.pause(); }
+    await this.#mute(false);
+    if (this.#expect !== expect) return;
     // 片面分の曲だけを渡し、面の終わりで自然に止まるようにする
     const uris = side.tracks.slice(index).map((t) => t.uri);
     const send = () => api(`/me/player/play?device_id=${this.#device}`, {
@@ -178,15 +194,36 @@ export class SpotifyPlayer {
       await new Promise((r) => setTimeout(r, 1000));
       if (this.#expect === expect) await send();
     }
+    // 鳴り始める前に外から止められると通知を見送ってしまうので、あとで確かめる
+    setTimeout(async () => {
+      if (this.#expect !== expect) return;
+      const s = await this.#sdk.getCurrentState();
+      if (s && this.#expect === expect) this.#receive(s);
+    }, Math.max(0, expect.until - Date.now()) + 100);
   }
   pause() {
     if (this.#expect) this.#halt = true; // 再生の依頼中に止められたら、鳴り始めた時点で止める
     this.#expect = null;
-    if (this.#loaded) this.#sdk.pause(); // 何も読み込んでいないときに呼ぶとエラーになる
+    if (this.#loaded && !this.#called) this.#sdk.pause(); // 何も読み込んでいないときに呼ぶとエラーになる
   }
   resume() { return this.#sdk?.resume(); }
   #keepOrder() { return api(`/me/player/shuffle?state=false&device_id=${this.#device}`, { method: 'PUT' }).catch(() => {}); }
-  setVolume(v) { this.#sdk?.setVolume(v); }
+  setVolume(v) { this.#volume = v; if (!this.#muted) this.#sdk?.setVolume(v); }
+  // レコードをかけていない間は音を消しておき、合図の曲が一瞬聞こえるのを防ぐ
+  #mute(on) { if (on && !this.onSignal) return; this.#muted = on; return this.#sdk.setVolume(on ? 0 : this.#volume); }
+  // 合図の曲は、針が下りるまで無音で鳴らしておく。その間に針が上がれば、停止の通知で分かる
+  #signal(s) {
+    if (s && !s.paused && !this.#called) {
+      this.#called = true; this.#side = null; this.#wasPlaying = false;
+      this.#shuffled = Boolean(s.shuffle);
+      this.#mute(true);
+      this.onSignal({ down: true, context: s.context?.uri || '' });
+    } else if (!s || s.paused) {
+      const waiting = this.#called;
+      this.#called = false;
+      this.onSignal({ down: false, waiting });
+    }
+  }
 
   #receive(s) {
     this.#loaded = Boolean(s);
@@ -194,6 +231,9 @@ export class SpotifyPlayer {
       if (!s.paused) { this.#halt = false; this.#sdk.pause(); }
       return;
     }
+    const context = s?.context?.uri || '';
+    const other = !this.#expect && s && !s.paused && /^spotify:(playlist|album):/.test(context) && context !== this.#context;
+    if (this.onSignal && (this.#called ? !this.#expect : !this.#side || other)) return this.#signal(s);
     if (!this.#side) return;
     if (!s) { this.#wasPlaying = false; return this.onState({ ended: true }); } // 別の端末に再生が移った
     if (s.shuffle && !this.#shuffled) this.#keepOrder();
@@ -208,6 +248,7 @@ export class SpotifyPlayer {
 
     if (this.#expect && Date.now() < this.#expect.until && !(index === this.#expect.index && !s.paused)) return; // 前の曲の通知
     const settled = !this.#expect;
+    if (!settled) this.#context = context;
     this.#expect = null;
     // 面の終わりでは、停止して頭に戻るか、関連曲の自動再生に移るか、リピートで頭から始まる
     const stopped = s.paused && s.position === 0 && this.#wasPlaying
@@ -217,6 +258,7 @@ export class SpotifyPlayer {
       const finished = stopped || this.#last === final;
       this.#side = null; this.#wasPlaying = false;
       if (!s.paused) this.#sdk.pause();
+      this.#mute(true);
       return this.onState({ ended: true, finished });
     }
     this.#last = index;

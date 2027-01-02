@@ -306,8 +306,8 @@ addEventListener('resize', () => { measure(); ruler(); });
 // ---- 再生 ----
 let noisy = true;
 const unlock = () => { if (noisy) unlockNoise(); player.unlock?.(); };
-async function start(disc) {
-  unlock();
+async function start(disc, byHand = true) {
+  unlock(); chosen = byHand;
   const mine = ++job;
   player.pause(); play = held = runout = null; cueing = false; finished = false; touch();
   try { if (!disc.tracks) await spotify.loadTracks(disc); } catch (e) { if (mine === job) { say(e.message); words(); } return; }
@@ -322,6 +322,46 @@ async function start(disc) {
   if (i >= 0) pos.to = clamp(i, 0, Math.max(0, lane.length - 1));
   cue(index, 0, 950);
 }
+// ---- 実物のプレイヤー（ATOM Lite）からの合図 ----
+let chosen = false; // この画面で選んだレコードが載っている
+async function onSignal({ down: lower, context, waiting }) {
+  if (!lower) {
+    // 面が終わった直後の停止は、針を上げた合図ではない
+    if (runout) { if (performance.now() - runout.since > 1500) liftUp(); } else if (waiting) { job++; cueing = false; touch(); words(); }
+    return;
+  }
+  unlock(); browsing = false;
+  const other = /^spotify:(playlist|album):/.test(context) && context !== deck?.disc.uri;
+  if (deck && (chosen || !other)) {
+    if (finished) return turn(deck.sideNo + 1);
+    const at = play ? { index: play.index, ms: position() } : held || { index: 0, ms: 0 };
+    return cue(at.index, at.ms);
+  }
+  if (!other) return say('レコードを1枚選んで、かけてください。');
+  const mine = ++job;
+  try {
+    const disc = discs.find((d) => d.uri === context && !d.startUri) || await spotify.fetchDisc(context);
+    if (!disc.tracks) await spotify.loadTracks(disc);
+    if (mine !== job) return;
+    if (disc.kind === 'playlist') disc.tracks = shuffle(disc.tracks);
+    start(disc, false);
+  } catch (e) { if (mine === job) say(e.message); }
+}
+const shuffle = (list) => list.map((t) => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map(([, t]) => t);
+// 実物だけで操作しても音が出るよう、最初に触れたときに音を出せる状態にしておく
+// 準備が終わる前のクリックは効かないので、効くまで待ち受ける
+async function askForClick() {
+  try { await player.ready(); } catch { return; }
+  const text = '準備ができました。この画面を1回クリックすると、ATOM Lite から鳴らせます。';
+  clearTimeout(messageTimer); $('message').textContent = text; $('message').hidden = false;
+  const done = () => {
+    unlock();
+    for (const type of ['click', 'keydown']) removeEventListener(type, done, true);
+    if ($('message').textContent === text) say('ATOM Lite から鳴らせます。');
+  };
+  for (const type of ['click', 'keydown']) addEventListener(type, done, true);
+}
+
 function put(disc) {
   const old = deck?.disc;
   const sides = splitSides(disc.tracks, disc.kind === 'playlist');
@@ -673,7 +713,8 @@ async function boot() {
   const connected = spotify.isConnected();
   if (connected) {
     const remote = output().mode !== 'browser';
-    player = remote ? new RemotePlayer() : new spotify.SpotifyPlayer(+$('volume').value); player.onError = say;
+    player = remote ? new RemotePlayer() : new spotify.SpotifyPlayer(+$('volume').value, isPhone ? 'レコードプレーヤー（スマホ）' : undefined); player.onError = say;
+    if (!remote) player.onSignal = onSignal;
     $('outputBox').hidden = false; $('volumeRow').hidden = $('classic').hidden = remote || isPhone; // 音量は、音を出す機器の側で変える
     if (!remote && isPhone) playHere();
     if (remote && isPhone) { noisy = mixWithApps(); $('noiseRow').hidden = $('roomBox').hidden = !noisy; $('noiseNote').hidden = !navigator.audioSession; }
@@ -685,5 +726,6 @@ async function boot() {
   if (connected) await openShelf(source); else { shelve([...demoAlbums], 3); $('hint').textContent = 'デモ用レコード（曲の音は出ません）'; }
   document.body.classList.add('ready');
   try { await restoreRecord(); } catch (e) { say(e.message); }
+  if (player.onSignal && !isPhone) askForClick();
 }
 boot();
