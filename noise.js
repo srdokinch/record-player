@@ -4,7 +4,7 @@ import { Groove, dropSound, airNow } from './groove.js';
 const CHUNK = 1.8, AHEAD = 2.8; // 1回転分ずつ、少し先まで作っておく
 const phone = matchMedia('(hover: none) and (pointer: coarse)').matches;
 // パソコンでは、つまみの真ん中（0.5）がちょうどよい大きさになるようにし、上げる余裕を残す
-let ctx, gain, soft, groove, level = 0.35, boost = phone ? 2.4 : 4.8, on = false;
+let ctx, gain, soft, groove, level = 0.35, boost = phone ? 2.4 : 9.6, on = false;
 const TOUCH = phone ? 1 : 2; // 針が落ちる音と、盤を拭く音
 
 // パソコンの最初の大きさ。前の版で決めた位置は、同じ大きさになるよう直す
