@@ -2,7 +2,7 @@
 import { Groove, dropSound, airNow } from './groove.js';
 
 const CHUNK = 1.8, AHEAD = 2.8; // 1回転分ずつ、少し先まで作っておく
-let ctx, gain, soft, groove, level = 0.35, boost = 1.6, on = false;
+let ctx, gain, soft, groove, level = 0.35, boost = 2.4, on = false;
 let where = null, room = { air: 'auto', care: 'usual' }, sources = [], next = 0, at = 0;
 
 // Spotify アプリの曲を止めずに重ねる。重ねる設定がない古い iPhone では、曲を優先して雑音を出さない
